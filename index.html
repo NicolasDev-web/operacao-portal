@@ -280,10 +280,10 @@ footer{margin-top:10px;color:var(--muted);font-size:13px;text-align:center}
     <div class="panel stack">
       <h3 style="font-size:22px">Regras da batalha</h3>
       <ol class="steps">
-        <li><span>Você vai atravessar <b>5 regiões</b>. Cada uma é guardada por um monstro do Dr. Caos, e na última você enfrenta o próprio Dr. Caos. São <b>5 perguntas</b> por partida, sorteadas de um banco de 21.</span></li>
+        <li><span>Você vai atravessar <b>5 regiões</b>. Cada uma é guardada por um monstro do Dr. Caos, e na última você enfrenta o próprio Dr. Caos. São <b>5 perguntas</b> por partida, uma por monstro.</span></li>
         <li><span>A cada turno aparece um desafio sobre funções. Leia, observe o diagrama de flechas ou a fórmula e clique na resposta. Também dá para usar as teclas <b>1</b> a <b>4</b>.</span></li>
         <li><span><b>Acertou:</b> seu guerreiro ataca e derrota o monstro com um golpe só. A próxima região se abre.</span></li>
-        <li><span><b>Errou:</b> o monstro contra-ataca, você perde <b>1 coração</b> e o monstro faz outra pergunta. Você tem 3 corações para a jornada inteira. Sem corações, o Dr. Caos vence.</span></li>
+        <li><span><b>Errou:</b> o monstro contra-ataca, você perde <b>1 coração</b> e o monstro faz uma pergunta reserva (o jogo tem 21 questões no total). Você tem 3 corações para a jornada inteira. Sem corações, o Dr. Caos vence.</span></li>
         <li><span>Acerto vale <b>100 pontos</b> (golpe crítico). Se precisar, use <b>Pedir dica</b>: o golpe ainda acerta, mas vale 50.</span></li>
         <li><span>Depois de cada turno aparece a explicação da resposta. Ela é a sua melhor arma para o próximo monstro.</span></li>
       </ol>
@@ -372,15 +372,15 @@ footer{margin-top:10px;color:var(--muted);font-size:13px;text-align:center}
 
 /* ================= BANCO DE QUESTÕES =================
    Banco com 21 questões (4 por região e 5 na batalha final).
-   A partida tem 5 perguntas: 1 por monstro, sorteada do banco da região.
-   Se o jogador erra, o monstro contra-ataca e vem outra pergunta da mesma região.
+   A partida tem 5 perguntas fixas: a questão "main" de cada região.
+   As demais são reservas: só aparecem quando o jogador erra (o monstro contra-ataca e pergunta de novo).
    answer = índice da alternativa correta. fixed = não embaralhar as alternativas. */
 const D2 = (a, b, map) => ({ sets:[a,b], labels:["A","B"], maps:[map], fns:["f"] });
 const CLASSES = ["Bijetora","Apenas injetora","Apenas sobrejetora","Nem injetora nem sobrejetora"];
 
 const PHASES = [
 {
-  name:"Vale das Injetoras", enemy:"Gosma Duplicadora", kind:"slime", hp:1, initials:"G",
+  name:"Vale das Injetoras", enemy:"Gosma Duplicadora", kind:"slime", hp:1, main:1, initials:"G",
   concept:"Função injetora",
   rule:"Elementos diferentes do domínio vão para imagens diferentes: se x₁ ≠ x₂, então f(x₁) ≠ f(x₂). Nenhum destino recebe duas flechas.",
   line: n => `Glub, glub! Eu sou a Gosma Duplicadora e adoro jogar dois viajantes diferentes no mesmo destino. Quero ver você, ${n}, descobrir quais portais eu estraguei!`,
@@ -406,7 +406,7 @@ const PHASES = [
   ]
 },
 {
-  name:"Ilhas Sobrejetoras", enemy:"Assombração das Ilhas", kind:"ghost", hp:1, initials:"A",
+  name:"Ilhas Sobrejetoras", enemy:"Assombração das Ilhas", kind:"ghost", hp:1, main:1, initials:"A",
   concept:"Função sobrejetora",
   rule:"Todo elemento do contradomínio recebe pelo menos uma flecha. Em outras palavras: a imagem é igual ao contradomínio.",
   line: n => `Buuuu... Eu espantei os barcos e deixei várias ilhas sem nenhum visitante. Ilha vazia é ilha minha! Duvido que você, ${n}, saiba dizer quando todas as ilhas foram visitadas.`,
@@ -432,7 +432,7 @@ const PHASES = [
   ]
 },
 {
-  name:"Torre Bijetora", enemy:"Golem da Torre", kind:"golem", hp:1, initials:"G",
+  name:"Torre Bijetora", enemy:"Golem da Torre", kind:"golem", hp:1, main:0, initials:"G",
   concept:"Função bijetora",
   rule:"É injetora e sobrejetora ao mesmo tempo: cada destino recebe exatamente uma flecha. É uma correspondência um para um.",
   line: n => `GRRR. EU SOU O GOLEM DA TORRE. EU QUEBRO PARES PERFEITOS. A TORRE SÓ VOLTA A SUBIR SE VOCÊ, ${n.toUpperCase()}, CLASSIFICAR CADA PORTAL CERTINHO.`,
@@ -458,7 +458,7 @@ const PHASES = [
   ]
 },
 {
-  name:"Ponte Composta", enemy:"Morcego Bicéfalo", kind:"bat", hp:1, initials:"M",
+  name:"Ponte Composta", enemy:"Morcego Bicéfalo", kind:"bat", hp:1, main:0, initials:"M",
   concept:"Função composta",
   rule:"(g ∘ f)(x) = g(f(x)): o viajante passa primeiro pelo portal f e o resultado entra no portal g. Calcule sempre de dentro para fora. Atenção: g ∘ f e f ∘ g costumam ser diferentes.",
   line: n => `Hihihi! Somos o Morcego Bicéfalo: a cabeça f e a cabeça g. Uma age primeiro, a outra depois... mas qual? Se você trocar a ordem, ${n}, a ponte desaba de vez!`,
@@ -483,7 +483,7 @@ const PHASES = [
   ]
 },
 {
-  name:"Portal Inverso", enemy:"Dr. Caos", kind:"caos", hp:1, initials:"C",
+  name:"Portal Inverso", enemy:"Dr. Caos", kind:"caos", hp:1, main:0, initials:"C",
   concept:"Função inversa",
   rule:"Só funções bijetoras têm inversa. A inversa f⁻¹ desfaz o portal: se f(a) = b, então f⁻¹(b) = a. Para achar a lei, escreva y = f(x) e isole x.",
   line: n => `Então você derrotou meus monstros, ${n}... Impressionante. Mas este é o Portal Inverso, o caminho de volta do destino para a origem. Só funções bijetoras podem ser desfeitas, e eu escondi a resposta certa entre as erradas. Venha!`,
@@ -917,7 +917,7 @@ function renderMap(){
 }
 
 function newRun(){
-  S.pools = PHASES.map(p=>shuffle(p.qs));
+  S.pools = PHASES.map(p=>[p.qs[p.main], ...shuffle(p.qs.filter((_,i)=>i !== p.main))]);
   S.phase = 0; S.score = 0; S.hearts = 3; S.hits = 0; S.turns = 0; S.hintsUsed = 0; S.cleared = 0;
 }
 function enterPhase(prevCleared){
