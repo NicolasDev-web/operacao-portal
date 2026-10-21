@@ -1,0 +1,1096 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+</head>
+<body>
+<title>Operação Portal</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: uma coluna central; no topo, a arena de batalha 2D (canvas); abaixo, o painel de perguntas. Visual noturno único, por escolha. */
+:root{
+  --night:#121433;
+  --panel:#1d2050;
+  --panel-2:#262a63;
+  --line:#3b3f88;
+  --ink:#f3f1ff;
+  --muted:#b2b0de;
+  --portal:#b57bff;
+  --gold:#ffc85e;
+  --ok:#4fe3a9;
+  --bad:#ff6f80;
+  --set-fill:#252966;
+  --display:"Lilita One","Arial Rounded MT Bold","Trebuchet MS",sans-serif;
+  --body:"Nunito Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{
+  margin:0;background:var(--night);color:var(--ink);
+  font-family:var(--body);font-size:16px;line-height:1.55;
+  background-image:
+    radial-gradient(circle at 15% 10%, rgba(181,123,255,.18), transparent 40%),
+    radial-gradient(circle at 85% 85%, rgba(255,200,94,.10), transparent 45%);
+  background-attachment:fixed;
+}
+.wrap{
+  max-width:780px;margin:0 auto;display:flex;flex-direction:column;gap:18px;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+  padding-block:22px 48px;
+}
+h1,h2,h3{font-family:var(--display);font-weight:400;letter-spacing:.01em;text-wrap:balance;margin:0}
+p{margin:0}
+.m{font-family:var(--mono);font-weight:500;color:var(--gold);white-space:nowrap}
+.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:800}
+.stack{display:flex;flex-direction:column;gap:18px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px}
+.btn{
+  font-family:var(--body);font-weight:800;font-size:16px;cursor:pointer;
+  border:2px solid var(--portal);background:var(--portal);color:#1a0f33;
+  padding:12px 22px;border-radius:999px;transition:transform .12s, box-shadow .12s;
+}
+.btn:hover{transform:translateY(-2px);box-shadow:0 6px 22px rgba(181,123,255,.35)}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--portal);box-shadow:none}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:#2b1c00}
+.btn.fight{background:var(--bad);border-color:var(--bad);color:#33060d;font-size:18px;padding:13px 28px}
+.btn:focus-visible,.opt:focus-visible,input:focus-visible,.icon-btn:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.icon-btn{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:6px 12px;font:600 13px var(--body);cursor:pointer}
+.icon-btn:hover{color:var(--ink);border-color:var(--portal)}
+.icon-btn:disabled{opacity:.5;cursor:default}
+
+/* ---------- Arena ---------- */
+.arena{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:#14163a}
+.arena canvas{display:block;width:100%;height:auto;aspect-ratio:640/260}
+.bars{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.fighter{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fighter.right{align-items:flex-end;text-align:right}
+.fname{font-family:var(--display);font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.hearts{display:flex;gap:3px}
+.hearts svg{width:22px;height:22px}
+.heart-on{fill:var(--bad)}
+.heart-off{fill:none;stroke:var(--line);stroke-width:2}
+.hp{display:flex;gap:4px}
+.hp i{width:34px;height:12px;border-radius:4px;background:var(--bad);border:1px solid #14112b;transition:background .3s}
+.hp i.off{background:var(--panel-2)}
+.topbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between}
+.topbar .left{display:flex;flex-direction:column;gap:2px;min-width:0}
+.topbar .region{font-family:var(--display);font-size:22px}
+.stats{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.stat{display:flex;flex-direction:column;align-items:flex-end}
+.stat b{font-family:var(--mono);font-size:20px;font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:800}
+
+/* ---------- Título ---------- */
+.title-block{display:flex;flex-direction:column;gap:10px}
+.title-block h1{font-size:clamp(44px,9vw,78px);line-height:.95}
+.title-block h1 span{color:var(--gold)}
+.title-block .tag{font-size:19px;color:var(--muted);max-width:40ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:13px;font-weight:700;padding:5px 12px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+
+/* ---------- Diálogo ---------- */
+.speaker{display:flex;gap:16px;align-items:flex-start}
+.avatar{flex:0 0 auto;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;
+  font-family:var(--display);font-size:22px;color:#1a0f33;background:var(--gold)}
+.avatar.villain{background:var(--bad)}
+.avatar.mentor{background:var(--portal)}
+.speech{min-width:0;display:flex;flex-direction:column;gap:6px}
+.speech .who{font-weight:800;color:var(--gold);font-size:14px;letter-spacing:.04em}
+.speech .who.enemy{color:var(--bad)}
+.speech p{font-size:17px}
+.story p{font-size:17px;max-width:62ch}
+.field{display:flex;flex-direction:column;gap:6px;max-width:360px}
+.field label{font-weight:700;font-size:14px;color:var(--muted)}
+.field input{font:600 17px var(--body);padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:var(--night);color:var(--ink)}
+
+/* ---------- Tutorial ---------- */
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:s}
+.steps li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:start;counter-increment:s}
+.steps li::before{content:counter(s);width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
+  background:var(--panel-2);border:1px solid var(--line);font-weight:800;color:var(--gold)}
+.concepts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.concept{background:var(--panel-2);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.concept h3{font-size:20px;color:var(--gold)}
+.concept p{font-size:15px}
+.concept .ex{font-size:14px;color:var(--muted)}
+
+/* ---------- Mapa ---------- */
+.map{display:flex;align-items:center;overflow-x:auto;padding:4px 2px}
+.node{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:84px;text-align:center}
+.dot{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-weight:800;font-size:14px;color:var(--muted);background:var(--night)}
+.node.done .dot{background:var(--ok);border-color:var(--ok);color:#06281b}
+.node.now .dot{background:var(--portal);border-color:var(--portal);color:#1a0f33;box-shadow:0 0 0 6px rgba(181,123,255,.25)}
+.node small{font-size:11px;line-height:1.25;color:var(--muted);font-weight:700}
+.node.now small{color:var(--ink)}
+.link{flex:1 0 18px;height:2px;background:var(--line);margin-bottom:22px}
+.banner{border-radius:14px;padding:12px 16px;background:rgba(79,227,169,.12);border:1px solid var(--ok);color:var(--ok);font-weight:800}
+.rule{border-left:3px solid var(--gold);padding:4px 0 4px 14px}
+.rule b{color:var(--gold)}
+
+/* ---------- Questão ---------- */
+.qcard.flash-bad{animation:shake .45s}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.qtext{font-size:19px;font-weight:600;max-width:62ch}
+.dg-box{overflow-x:auto;background:var(--night);border-radius:14px;border:1px solid var(--line);padding:6px}
+.dg{display:block;width:100%;max-width:560px;height:auto;margin:0 auto}
+.dg-set{fill:var(--set-fill);stroke:var(--line);stroke-width:2}
+.dg-item{fill:var(--ink);font:700 17px var(--mono);text-anchor:middle;dominant-baseline:central}
+.dg-lab{fill:var(--muted);font:800 15px var(--body);text-anchor:middle}
+.dg-fn{fill:var(--gold);font:700 18px var(--mono);text-anchor:middle}
+.dg-arrow{stroke:var(--gold);stroke-width:2.2;fill:none}
+.dg-head{fill:var(--gold)}
+.opts{display:grid;gap:10px}
+.opt{
+  display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;align-items:center;text-align:left;
+  font:600 16px var(--body);color:var(--ink);background:var(--panel-2);border:2px solid var(--line);
+  border-radius:14px;padding:12px 14px;cursor:pointer;transition:border-color .15s, transform .12s;
+}
+.opt:hover:not(:disabled){border-color:var(--portal);transform:translateX(3px)}
+.opt .k{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--night);font:700 14px var(--mono);color:var(--muted)}
+.opt.mono-opt span:last-child{font-family:var(--mono);font-weight:500}
+.opt:disabled{cursor:default}
+.opt.right{border-color:var(--ok);background:rgba(79,227,169,.14)}
+.opt.right .k{background:var(--ok);color:#06281b}
+.opt.wrong{border-color:var(--bad);background:rgba(255,111,128,.14)}
+.opt.wrong .k{background:var(--bad);color:#33060d}
+.opt.dim{opacity:.5}
+.hintbox{border:1px dashed var(--gold);border-radius:12px;padding:12px 14px;color:var(--gold);font-weight:600}
+.fb{border-radius:14px;padding:16px 18px;display:flex;flex-direction:column;gap:6px}
+.fb.ok{background:rgba(79,227,169,.12);border:1px solid var(--ok)}
+.fb.bad{background:rgba(255,111,128,.12);border:1px solid var(--bad)}
+.fb h3{font-size:22px}
+.fb.ok h3{color:var(--ok)}
+.fb.bad h3{color:var(--bad)}
+.fb .ko{color:var(--gold);font-weight:800}
+.actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+
+/* ---------- Final ---------- */
+.end-score{font-family:var(--mono);font-size:56px;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums;line-height:1}
+.stars{display:flex;gap:8px}
+.stars svg{width:40px;height:40px}
+.star-on{fill:var(--gold)}
+.star-off{fill:none;stroke:var(--line);stroke-width:2}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.kv div{background:var(--panel-2);border-radius:12px;padding:12px 14px}
+.kv b{display:block;font-family:var(--mono);font-size:22px;font-variant-numeric:tabular-nums}
+.kv span{font-size:12px;color:var(--muted);font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+footer{margin-top:10px;color:var(--muted);font-size:13px;text-align:center}
+
+/* ---------- Modo batalha: arena e pergunta visíveis ao mesmo tempo ---------- */
+@media (min-width:980px){
+  body.battle .wrap{max-width:1360px;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);column-gap:26px;row-gap:18px;align-items:start}
+  body.battle #topbar{grid-column:1 / -1;grid-row:1}
+  body.battle #arena-wrap{grid-column:1;grid-row:2;position:sticky;top:max(16px, env(safe-area-inset-top, 0px))}
+  body.battle #s-battle{grid-column:2;grid-row:2}
+  body.battle footer{grid-column:1 / -1;grid-row:3}
+  body.battle .panel{padding:20px}
+  body.battle .stack{gap:14px}
+  body.battle .qtext{font-size:18px}
+  body.battle .dg{max-height:230px}
+  body.battle .opt{padding:10px 14px}
+}
+@media (max-width:979px){
+  body.battle #arena-wrap{position:sticky;top:env(safe-area-inset-top, 0px);z-index:5;box-shadow:0 10px 24px rgba(10,10,30,.55)}
+}
+@media (max-width:560px){
+  .panel{padding:18px}
+  .qtext{font-size:17px}
+  .stat b{font-size:17px}
+  .fname{font-size:15px}
+  .hp i{width:24px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+}
+</style>
+
+<div class="wrap" id="app">
+
+  <!-- BARRA SUPERIOR (só na batalha) -->
+  <div class="topbar" id="topbar" hidden>
+    <div class="left">
+      <span class="eyebrow" id="tb-count"></span>
+      <span class="region" id="tb-region"></span>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="tb-score">0</b><span>Pontos</span></div>
+      <button class="icon-btn" id="b-sound2" aria-pressed="true">Som: ligado</button>
+    </div>
+  </div>
+
+  <!-- ARENA 2D -->
+  <div class="arena" id="arena-wrap">
+    <div class="bars" id="bars" hidden>
+      <div class="fighter"><span class="fname" id="hero-name">Você</span><div class="hearts" id="hearts" aria-label="Vida do herói"></div></div>
+      <div class="fighter right"><span class="fname" id="enemy-name"></span><div class="hp" id="enemy-hp" aria-label="Vida do monstro"></div></div>
+    </div>
+    <canvas id="arena" width="640" height="260" aria-label="Arena de batalha entre o herói e o monstro da região"></canvas>
+  </div>
+
+  <!-- TÍTULO -->
+  <section id="s-title" class="stack">
+    <div class="title-block">
+      <span class="eyebrow">Matemática Discreta · Funções</span>
+      <h1>Operação <span>Portal</span></h1>
+      <p class="tag">Derrote os monstros do Dr. Caos com o poder das funções. Cada resposta certa é um golpe de espada.</p>
+    </div>
+    <div class="chips" aria-label="Conteúdos do jogo">
+      <span class="chip">Injetora</span><span class="chip">Sobrejetora</span><span class="chip">Bijetora</span><span class="chip">Composta</span><span class="chip">Inversa</span>
+    </div>
+    <div class="row">
+      <button class="btn" id="b-play">Começar a missão</button>
+      <button class="btn ghost" id="b-tut1">Como jogar</button>
+      <button class="icon-btn" id="b-sound1" aria-pressed="true">Som: ligado</button>
+    </div>
+    <p id="record" class="eyebrow" hidden></p>
+  </section>
+
+  <!-- ENREDO -->
+  <section id="s-story" class="stack" hidden>
+    <span class="eyebrow">Prólogo</span>
+    <h2 style="font-size:36px">O reino das duas margens</h2>
+    <div class="panel stack story">
+      <p>Funcionália é um reino de duas margens. No <b>Domínio</b> vivem os viajantes. No <b>Contradomínio</b> ficam os seus destinos. Entre as margens, portais mágicos levam cada viajante a <b>exatamente um</b> destino. É essa regra que faz de cada portal uma <b>função</b>.</p>
+      <p>O <b>Dr. Caos</b> invadiu a Central dos Portais, embaralhou tudo e espalhou seus monstros pelas cinco regiões do reino. Cada monstro guarda um portal estragado.</p>
+      <p>A <b>Mestra Imagem</b>, guardiã mais antiga do reino, entregou a você a <b>Espada do Domínio</b>. Ela tem uma regra: só corta quando você entende a matemática do portal. Resposta certa vira golpe. Resposta errada abre a guarda para o monstro atacar.</p>
+      <div class="field">
+        <label for="i-name">Qual é o nome do(a) guerreiro(a)?</label>
+        <input id="i-name" maxlength="16" placeholder="Seu nome" autocomplete="off">
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn" id="b-story-next">Empunhar a espada</button>
+      <button class="btn ghost" id="b-story-back">Voltar</button>
+    </div>
+  </section>
+
+  <!-- TUTORIAL -->
+  <section id="s-tut" class="stack" hidden>
+    <span class="eyebrow">Manual do(a) guerreiro(a)</span>
+    <h2 style="font-size:36px">Como jogar</h2>
+    <div class="panel stack">
+      <h3 style="font-size:22px">Regras da batalha</h3>
+      <ol class="steps">
+        <li><span>Você vai atravessar <b>5 regiões</b>. Cada uma é guardada por um monstro do Dr. Caos, e na última você enfrenta o próprio Dr. Caos. São <b>5 perguntas</b> por partida, sorteadas de um banco de 21.</span></li>
+        <li><span>A cada turno aparece um desafio sobre funções. Leia, observe o diagrama de flechas ou a fórmula e clique na resposta. Também dá para usar as teclas <b>1</b> a <b>4</b>.</span></li>
+        <li><span><b>Acertou:</b> seu guerreiro ataca e derrota o monstro com um golpe só. A próxima região se abre.</span></li>
+        <li><span><b>Errou:</b> o monstro contra-ataca, você perde <b>1 coração</b> e o monstro faz outra pergunta. Você tem 3 corações para a jornada inteira. Sem corações, o Dr. Caos vence.</span></li>
+        <li><span>Acerto vale <b>100 pontos</b> (golpe crítico). Se precisar, use <b>Pedir dica</b>: o golpe ainda acerta, mas vale 50.</span></li>
+        <li><span>Depois de cada turno aparece a explicação da resposta. Ela é a sua melhor arma para o próximo monstro.</span></li>
+      </ol>
+    </div>
+    <div class="panel stack">
+      <h3 style="font-size:22px">O que você precisa saber</h3>
+      <p style="color:var(--muted)">Uma função <span class="m">f: A → B</span> liga cada elemento de A (domínio) a exatamente um elemento de B (contradomínio). Os elementos de B que recebem flecha formam a <b>imagem</b>.</p>
+      <div class="concepts" id="concepts"></div>
+    </div>
+    <div class="row">
+      <button class="btn" id="b-tut-go">Entendi, vamos lutar</button>
+      <button class="btn ghost" id="b-tut-back">Voltar</button>
+    </div>
+  </section>
+
+  <!-- BATALHA -->
+  <section id="s-battle" class="stack" hidden>
+
+    <!-- Introdução da região -->
+    <div id="intro-panel" class="stack">
+      <div class="map" id="map" aria-label="Mapa das regiões"></div>
+      <div id="phase-banner" class="banner" hidden></div>
+      <div class="panel stack">
+        <div class="speaker">
+          <div class="avatar villain" id="ph-avatar"></div>
+          <div class="speech"><span class="who enemy" id="ph-who"></span><p id="ph-line"></p></div>
+        </div>
+        <div class="speaker">
+          <div class="avatar mentor">I</div>
+          <div class="speech"><span class="who">Mestra Imagem</span>
+            <div class="rule"><b id="ph-concept"></b><br><span id="ph-rule"></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="row"><button class="btn fight" id="b-fight">Lutar!</button></div>
+    </div>
+
+    <!-- Turno de pergunta -->
+    <div id="q-panel" class="panel stack qcard" hidden>
+      <p class="qtext" id="q-text"></p>
+      <div id="q-diagram"></div>
+      <div class="opts" id="q-opts"></div>
+      <div class="hintbox" id="q-hint" hidden></div>
+      <div id="q-fb" hidden></div>
+      <div class="actions">
+        <button class="icon-btn" id="b-hint">Pedir dica (o golpe vale 50)</button>
+        <button class="btn gold" id="b-next" hidden>Continuar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- FINAL -->
+  <section id="s-end" class="stack" hidden>
+    <span class="eyebrow" id="end-eyebrow"></span>
+    <h2 id="end-title" style="font-size:40px"></h2>
+    <div class="panel stack">
+      <div class="speaker">
+        <div class="avatar" id="end-avatar"></div>
+        <div class="speech"><span class="who" id="end-who"></span><p id="end-line"></p></div>
+      </div>
+    </div>
+    <div class="panel stack">
+      <div class="row" style="justify-content:space-between">
+        <div class="stack" style="gap:4px"><span class="eyebrow">Pontuação final</span><div class="end-score" id="end-score">0</div></div>
+        <div class="stars" id="end-stars" aria-label="Estrelas"></div>
+      </div>
+      <div class="kv">
+        <div><span>Acertos</span><b id="end-hits"></b></div>
+        <div><span>Dicas usadas</span><b id="end-hints"></b></div>
+        <div><span>Monstros vencidos</span><b id="end-regions"></b></div>
+        <div><span>Recorde</span><b id="end-record"></b></div>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn" id="b-again">Jogar de novo</button>
+      <button class="btn ghost" id="b-review">Revisar conceitos</button>
+    </div>
+  </section>
+
+  <footer>Projeto Aplicado · Matemática Discreta · UNIFOR · Tema 4: Funções</footer>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ================= BANCO DE QUESTÕES =================
+   Banco com 21 questões (4 por região e 5 na batalha final).
+   A partida tem 5 perguntas: 1 por monstro, sorteada do banco da região.
+   Se o jogador erra, o monstro contra-ataca e vem outra pergunta da mesma região.
+   answer = índice da alternativa correta. fixed = não embaralhar as alternativas. */
+const D2 = (a, b, map) => ({ sets:[a,b], labels:["A","B"], maps:[map], fns:["f"] });
+const CLASSES = ["Bijetora","Apenas injetora","Apenas sobrejetora","Nem injetora nem sobrejetora"];
+
+const PHASES = [
+{
+  name:"Vale das Injetoras", enemy:"Gosma Duplicadora", kind:"slime", hp:1, initials:"G",
+  concept:"Função injetora",
+  rule:"Elementos diferentes do domínio vão para imagens diferentes: se x₁ ≠ x₂, então f(x₁) ≠ f(x₂). Nenhum destino recebe duas flechas.",
+  line: n => `Glub, glub! Eu sou a Gosma Duplicadora e adoro jogar dois viajantes diferentes no mesmo destino. Quero ver você, ${n}, descobrir quais portais eu estraguei!`,
+  qs:[
+    { text:"O portal f leva os viajantes de A para B como no diagrama. Esse portal é injetor?",
+      diagram:D2(["1","2","3"],["a","b","c","d"],[[0,0],[1,2],[2,3]]),
+      options:["Sim. Cada destino recebe no máximo uma flecha.","Não. O destino b não recebe ninguém.","Não. A tem menos elementos que B.","Não dá para saber sem uma fórmula."], answer:0,
+      hint:"Procure em B algum destino que receba duas flechas ou mais.",
+      explain:"f(1) = a, f(2) = c e f(3) = d são todos diferentes, então f é injetora. Sobrar o b em B não atrapalha a injetividade; isso só impede f de ser sobrejetora." },
+    { text:"O portal f leva os viajantes de A para B como no diagrama. Esse portal é injetor?",
+      diagram:D2(["1","2","3","4"],["a","b","c"],[[0,0],[1,1],[2,1],[3,2]]),
+      options:["Não. f(2) = f(3) = b.","Sim. Todos os elementos de B recebem flecha.","Sim. Cada elemento de A tem uma só flecha.","Não. O elemento 4 não tem imagem."], answer:0,
+      hint:"Olhe com atenção para o destino b.",
+      explain:"2 ≠ 3, mas f(2) = f(3) = b: dois viajantes diferentes chegaram ao mesmo destino, então f não é injetora. Todo elemento de B receber flecha é a condição de sobrejetora, que é outra propriedade." },
+    { text:'Considere <span class="m">f: ℝ → ℝ</span>, com <span class="m">f(x) = 3x − 5</span>. Ela é injetora?',
+      options:["Sim. Se f(x₁) = f(x₂), então x₁ = x₂.","Não, porque f(1) = f(−1).","Não. Funções com subtração nunca são injetoras.","Só é injetora para x > 0."], answer:0,
+      hint:"Suponha f(x₁) = f(x₂) e tente isolar x₁.",
+      explain:"Se 3x₁ − 5 = 3x₂ − 5, então 3x₁ = 3x₂ e x₁ = x₂. Entradas diferentes sempre dão saídas diferentes. Conferindo a alternativa falsa: f(1) = −2 e f(−1) = −8." },
+    { text:'Considere <span class="m">f: ℝ → ℝ</span>, com <span class="m">f(x) = x²</span>. Ela é injetora?',
+      options:["Não. f(2) = f(−2) = 4.","Sim. Cada x tem um único quadrado.","Sim. O gráfico é uma curva contínua.","Não, porque f(0) não existe."], answer:0,
+      hint:"Teste um número e o seu oposto.",
+      explain:"2 e −2 são diferentes, mas têm o mesmo quadrado, 4. Dois viajantes no mesmo destino: não é injetora. Ter uma única saída para cada x só garante que f é uma função." }
+  ]
+},
+{
+  name:"Ilhas Sobrejetoras", enemy:"Assombração das Ilhas", kind:"ghost", hp:1, initials:"A",
+  concept:"Função sobrejetora",
+  rule:"Todo elemento do contradomínio recebe pelo menos uma flecha. Em outras palavras: a imagem é igual ao contradomínio.",
+  line: n => `Buuuu... Eu espantei os barcos e deixei várias ilhas sem nenhum visitante. Ilha vazia é ilha minha! Duvido que você, ${n}, saiba dizer quando todas as ilhas foram visitadas.`,
+  qs:[
+    { text:"Observe o portal f no diagrama. Ele é sobrejetor?",
+      diagram:D2(["1","2","3"],["a","b","c","d"],[[0,0],[1,1],[2,2]]),
+      options:["Não. O destino d não recebe nenhuma flecha.","Sim. Cada elemento de A tem uma flecha.","Sim. Nenhum destino recebe duas flechas.","Não. O elemento 3 tem duas imagens."], answer:0,
+      hint:"Compare a imagem (destinos com flecha) com o conjunto B inteiro.",
+      explain:"A imagem de f é {a, b, c}, mas o contradomínio é B = {a, b, c, d}. Como d ficou sem visita, imagem ≠ contradomínio e f não é sobrejetora. Com 3 viajantes é impossível cobrir 4 ilhas." },
+    { text:"Observe o portal f no diagrama. Ele é sobrejetor?",
+      diagram:D2(["1","2","3","4"],["x","y","z"],[[0,0],[1,1],[2,2],[3,2]]),
+      options:["Sim. Todo elemento de B recebe pelo menos uma flecha.","Não. z recebe duas flechas.","Não. A tem mais elementos que B.","Não. Precisa ser injetora para ser sobrejetora."], answer:0,
+      hint:"Para ser sobrejetora, a pergunta é uma só: sobrou alguém em B?",
+      explain:"x, y e z recebem flechas, então a imagem é igual a B e f é sobrejetora. O z receber duas flechas impede a injetividade, não a sobrejetividade." },
+    { text:'Considere <span class="m">f: ℝ → ℝ</span>, com <span class="m">f(x) = x²</span>. Ela é sobrejetora?',
+      options:["Não. Nenhum x real tem x² = −1.","Sim. Todo número real tem um quadrado.","Sim. A parábola é infinita.","Não, porque f(0) = 0."], answer:0,
+      hint:"Existe algum número real negativo que seja o quadrado de outro?",
+      explain:"O contradomínio é ℝ, que inclui os negativos. Como x² ≥ 0 para todo x real, valores como −1 nunca são atingidos. A imagem é [0, +∞), menor que ℝ." },
+    { text:'O portal foi reprogramado: <span class="m">f: ℝ → [0, +∞)</span>, com <span class="m">f(x) = x²</span>. Agora ela é sobrejetora?',
+      options:["Sim. Para todo y ≥ 0, x = √y satisfaz f(x) = y.","Não. Os negativos continuam sem imagem.","Não, porque f(2) = f(−2).","Não. Funções quadráticas nunca são sobrejetoras."], answer:0,
+      hint:"Repare no contradomínio desta vez.",
+      explain:"O contradomínio mudou para [0, +∞), e todo y ≥ 0 é atingido por x = √y. A mesma fórmula pode ser sobrejetora ou não: depende do contradomínio. Já f(2) = f(−2) mostra que ela não é injetora, o que é outra coisa." }
+  ]
+},
+{
+  name:"Torre Bijetora", enemy:"Golem da Torre", kind:"golem", hp:1, initials:"G",
+  concept:"Função bijetora",
+  rule:"É injetora e sobrejetora ao mesmo tempo: cada destino recebe exatamente uma flecha. É uma correspondência um para um.",
+  line: n => `GRRR. EU SOU O GOLEM DA TORRE. EU QUEBRO PARES PERFEITOS. A TORRE SÓ VOLTA A SUBIR SE VOCÊ, ${n.toUpperCase()}, CLASSIFICAR CADA PORTAL CERTINHO.`,
+  qs:[
+    { text:"Classifique o portal f do diagrama.",
+      diagram:D2(["1","2","3"],["a","b","c"],[[0,1],[1,2],[2,0]]),
+      options:CLASSES, answer:0, fixed:true,
+      hint:"Verifique duas coisas: algum destino repetido? Algum destino sobrando?",
+      explain:"f(1) = b, f(2) = c e f(3) = a. Nenhum destino se repete (injetora) e nenhum sobra (sobrejetora). Logo, f é bijetora." },
+    { text:"Classifique o portal f do diagrama.",
+      diagram:D2(["1","2","3","4"],["a","b","c"],[[0,0],[1,1],[2,2],[3,0]]),
+      options:CLASSES, answer:2, fixed:true,
+      hint:"Algum destino recebe mais de uma flecha? Algum fica sem flecha?",
+      explain:"Todos os destinos recebem flecha, então f é sobrejetora. Mas f(1) = f(4) = a, então não é injetora. Resultado: apenas sobrejetora." },
+    { text:'Classifique <span class="m">f: ℕ → ℕ</span>, com <span class="m">f(n) = 2n</span> e ℕ = {0, 1, 2, 3, …}.',
+      options:CLASSES, answer:1, fixed:true,
+      hint:"Algum número natural ímpar pode ser igual a 2n?",
+      explain:"Se 2n₁ = 2n₂, então n₁ = n₂: é injetora. Mas 2n é sempre par, então os ímpares (1, 3, 5, …) nunca são atingidos: não é sobrejetora. Resultado: apenas injetora." },
+    { text:'Classifique <span class="m">f: ℤ → ℤ</span>, com <span class="m">f(x) = x²</span>.',
+      options:CLASSES, answer:3, fixed:true,
+      hint:"Teste 1 e −1. Depois, tente achar um inteiro x com x² = 2.",
+      explain:"f(1) = f(−1) = 1, então não é injetora. E 2 (assim como qualquer negativo) não é quadrado de nenhum inteiro, então não é sobrejetora." }
+  ]
+},
+{
+  name:"Ponte Composta", enemy:"Morcego Bicéfalo", kind:"bat", hp:1, initials:"M",
+  concept:"Função composta",
+  rule:"(g ∘ f)(x) = g(f(x)): o viajante passa primeiro pelo portal f e o resultado entra no portal g. Calcule sempre de dentro para fora. Atenção: g ∘ f e f ∘ g costumam ser diferentes.",
+  line: n => `Hihihi! Somos o Morcego Bicéfalo: a cabeça f e a cabeça g. Uma age primeiro, a outra depois... mas qual? Se você trocar a ordem, ${n}, a ponte desaba de vez!`,
+  qs:[
+    { text:'Os portais são <span class="m">f(x) = x + 3</span> e <span class="m">g(x) = 2x</span>. Um viajante entra com x = 2, passa por f e depois por g. Quanto vale <span class="m">(g ∘ f)(2)</span>?',
+      options:["10","7","5","13"], answer:0, mono:true,
+      hint:"Primeiro calcule f(2). Use o resultado como entrada de g.",
+      explain:"De dentro para fora: f(2) = 2 + 3 = 5 e g(5) = 2 · 5 = 10. O valor 7 aparece se você trocar a ordem: f(g(2)) = f(4) = 7." },
+    { text:'Com <span class="m">f(x) = 2x − 1</span> e <span class="m">g(x) = x²</span>, quanto vale <span class="m">(g ∘ f)(3)</span>?',
+      options:["25","17","5","36"], answer:0, mono:true,
+      hint:"g ∘ f: aplique f em 3 primeiro.",
+      explain:"f(3) = 2 · 3 − 1 = 5 e g(5) = 5² = 25. Na ordem trocada, f(g(3)) = f(9) = 17." },
+    { text:'Com <span class="m">f(x) = x + 1</span> e <span class="m">g(x) = 3x</span>, qual é a lei de <span class="m">(f ∘ g)(x)</span>?',
+      options:["3x + 1","3x + 3","4x","3x² + 1"], answer:0, mono:true,
+      hint:"f ∘ g significa: aplique g primeiro e depois f.",
+      explain:"(f ∘ g)(x) = f(g(x)) = f(3x) = 3x + 1. A alternativa 3x + 3 é (g ∘ f)(x) = g(x + 1) = 3(x + 1). A composição, em geral, não é comutativa." },
+    { text:'Os portais f: A → B e g: B → C estão no diagrama. Seguindo as flechas, quanto vale <span class="m">(g ∘ f)(1)</span>?',
+      diagram:{ sets:[["1","2","3"],["a","b","c"],["x","y","z"]], labels:["A","B","C"], maps:[[[0,1],[1,0],[2,2]],[[0,2],[1,0],[2,1]]], fns:["f","g"] },
+      options:["x","z","b","y"], answer:0, mono:true,
+      hint:"Siga a flecha de 1 até B e, de lá, a flecha até C.",
+      explain:"f(1) = b e g(b) = x, então (g ∘ f)(1) = x. A alternativa b é só a metade do caminho: f(1)." }
+  ]
+},
+{
+  name:"Portal Inverso", enemy:"Dr. Caos", kind:"caos", hp:1, initials:"C",
+  concept:"Função inversa",
+  rule:"Só funções bijetoras têm inversa. A inversa f⁻¹ desfaz o portal: se f(a) = b, então f⁻¹(b) = a. Para achar a lei, escreva y = f(x) e isole x.",
+  line: n => `Então você derrotou meus monstros, ${n}... Impressionante. Mas este é o Portal Inverso, o caminho de volta do destino para a origem. Só funções bijetoras podem ser desfeitas, e eu escondi a resposta certa entre as erradas. Venha!`,
+  qs:[
+    { text:'<span class="m">f: ℝ → ℝ</span>, com <span class="m">f(x) = 2x + 3</span>, é bijetora. Qual é a inversa <span class="m">f⁻¹(x)</span>?',
+      options:["(x − 3) / 2","(x + 3) / 2","2x − 3","1 / (2x + 3)"], answer:0, mono:true,
+      hint:"Escreva y = 2x + 3 e isole x. Desfaça as operações na ordem contrária.",
+      explain:"y = 2x + 3 ⇒ x = (y − 3) / 2, então f⁻¹(x) = (x − 3) / 2. Conferindo: f(1) = 5 e f⁻¹(5) = (5 − 3) / 2 = 1. Cuidado: 1 / f(x) não é a função inversa." },
+    { text:'<span class="m">f: ℝ → ℝ</span>, com <span class="m">f(x) = (x + 4) / 5</span>, é bijetora. Qual é <span class="m">f⁻¹(x)</span>?',
+      options:["5x − 4","5x + 4","(x − 4) / 5","5 / (x + 4)"], answer:0, mono:true,
+      hint:"f soma 4 e depois divide por 5. A inversa desfaz na ordem contrária.",
+      explain:"y = (x + 4) / 5 ⇒ 5y = x + 4 ⇒ x = 5y − 4. Teste: f(6) = 2 e f⁻¹(2) = 5 · 2 − 4 = 6." },
+    { text:'O portal f do diagrama é bijetor. Pelo portal inverso, para onde volta o viajante que está em a? Ou seja, quanto vale <span class="m">f⁻¹(a)</span>?',
+      diagram:D2(["1","2","3"],["a","b","c"],[[0,2],[1,0],[2,1]]),
+      options:["2","1","3","c"], answer:0, mono:true,
+      hint:"Inverta o sentido das flechas: quem foi parar em a?",
+      explain:"f(2) = a, então f⁻¹(a) = 2. A inversa apenas inverte o sentido de todas as flechas." },
+    { text:"O Dr. Caos tenta fugir por um destes portais, mas só um deles tem caminho de volta. Qual função tem inversa?",
+      options:["f: ℝ → ℝ, f(x) = x³","f: ℝ → ℝ, f(x) = x²","f: ℝ → ℝ, f(x) = |x|","f: ℕ → ℕ, f(n) = 2n"], answer:0, mono:true,
+      hint:"Procure a única que é injetora e sobrejetora ao mesmo tempo.",
+      explain:"Só função bijetora tem inversa. x³ é bijetora em ℝ e sua inversa é ∛x. Já x² e |x| repetem valores (f(1) = f(−1)), e 2n em ℕ não atinge os ímpares." },
+    { text:'Com <span class="m">f(x) = 3x − 1</span>, um viajante saiu do portal no destino 11. De onde ele partiu? Calcule <span class="m">f⁻¹(11)</span>.',
+      options:["4","32","10/3","12"], answer:0, mono:true,
+      hint:"Procure o x tal que 3x − 1 = 11.",
+      explain:"3x − 1 = 11 ⇒ 3x = 12 ⇒ x = 4. Pela lei, f⁻¹(x) = (x + 1) / 3 e f⁻¹(11) = 12 / 3 = 4. O 32 é f(11): é a direção errada do portal." }
+  ]
+}
+];
+
+/* ================= SOM (Web Audio, sem arquivos) ================= */
+let AC = null, soundOn = true;
+function tone(freq, t0, dur, type, vol, freq2){
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || "triangle"; o.frequency.setValueAtTime(freq, t0);
+  if(freq2) o.frequency.exponentialRampToValueAtTime(freq2, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol || 0.16, t0 + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+function sfx(kind){
+  if(!soundOn) return;
+  try{
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if(AC.state === "suspended") AC.resume();
+    const t = AC.currentTime;
+    switch(kind){
+      case "ok":    tone(660,t,.12); tone(990,t+.09,.18); break;
+      case "bad":   tone(220,t,.22,"sawtooth",.08); break;
+      case "slash": tone(1400,t,.14,"sawtooth",.07,260); tone(180,t+.05,.18,"square",.09,90); break;
+      case "hurt":  tone(160,t,.22,"square",.1,70); tone(90,t+.08,.25,"sawtooth",.08,50); break;
+      case "die":   tone(700,t,.55,"square",.07,60); [523,659,784].forEach((f,i)=>tone(f,t+.5+i*.1,.18)); break;
+      case "phase": [523,659,784,1047].forEach((f,i)=>tone(f,t+i*.11,.2)); break;
+      case "win":   [523,659,784,1047,784,1047,1319].forEach((f,i)=>tone(f,t+i*.12,.26)); break;
+      case "lose":  [392,330,262,196].forEach((f,i)=>tone(f,t+i*.18,.3,"square",.06)); break;
+      case "click": tone(900,t,.05,"sine",.05); break;
+    }
+  }catch(e){}
+}
+function setSound(on){
+  soundOn = on;
+  ["b-sound1","b-sound2"].forEach(id=>{
+    const b = document.getElementById(id);
+    b.textContent = "Som: " + (on ? "ligado" : "desligado");
+    b.setAttribute("aria-pressed", String(on));
+  });
+}
+
+/* ================= DIAGRAMA DE FLECHAS (SVG) ================= */
+let uid = 0;
+function diagram(spec, small){
+  const n = spec.sets.length, gap = small ? 150 : 190, rowH = small ? 34 : 42;
+  const maxItems = Math.max(...spec.sets.map(s=>s.length));
+  const top = 48, W = 160 + (n-1)*gap, H = top + maxItems*rowH + 26;
+  const xs = spec.sets.map((_,i)=>80 + i*gap);
+  const cy = top + maxItems*rowH/2;
+  const yOf = (si,k)=>{ const len = spec.sets[si].length; return cy - len*rowH/2 + k*rowH + rowH/2; };
+  const id = "ah" + (++uid);
+  let s = `<svg class="dg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Diagrama de flechas da função">`;
+  s += `<defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="dg-head"/></marker></defs>`;
+  spec.sets.forEach((set,i)=>{
+    const ry = set.length*rowH/2 + 14;
+    s += `<ellipse class="dg-set" cx="${xs[i]}" cy="${cy}" rx="40" ry="${ry}"/>`;
+    s += `<text class="dg-lab" x="${xs[i]}" y="${cy-ry-10}">${spec.labels[i]}</text>`;
+  });
+  spec.maps.forEach((map,mi)=>{
+    s += `<text class="dg-fn" x="${(xs[mi]+xs[mi+1])/2}" y="${top-24}">${spec.fns[mi]}</text>`;
+    map.forEach(([a,b])=>{
+      s += `<line class="dg-arrow" x1="${xs[mi]+15}" y1="${yOf(mi,a)}" x2="${xs[mi+1]-17}" y2="${yOf(mi+1,b)}" marker-end="url(#${id})"/>`;
+    });
+  });
+  spec.sets.forEach((set,i)=>set.forEach((it,k)=>{
+    s += `<text class="dg-item" x="${xs[i]}" y="${yOf(i,k)}">${it}</text>`;
+  }));
+  return s + "</svg>";
+}
+
+const CONCEPTS = [
+  { t:"Injetora", d:"Nenhum destino recebe duas flechas. Se x₁ ≠ x₂, então f(x₁) ≠ f(x₂).", ex:"Exemplo: f(x) = 3x − 5 em ℝ.", dg:D2(["1","2"],["a","b","c"],[[0,0],[1,2]]) },
+  { t:"Sobrejetora", d:"Todo destino recebe pelo menos uma flecha. Imagem = contradomínio.", ex:"Exemplo: f(x) = x² de ℝ em [0, +∞).", dg:D2(["1","2","3"],["a","b"],[[0,0],[1,1],[2,1]]) },
+  { t:"Bijetora", d:"Injetora e sobrejetora: cada destino recebe exatamente uma flecha.", ex:"Exemplo: f(x) = 2x + 1 em ℝ.", dg:D2(["1","2","3"],["a","b","c"],[[0,1],[1,0],[2,2]]) },
+  { t:"Composta", d:"(g ∘ f)(x) = g(f(x)). Primeiro f, depois g, sempre de dentro para fora.", ex:"f(x) = x + 1, g(x) = 2x ⇒ (g ∘ f)(3) = g(4) = 8.", dg:null },
+  { t:"Inversa", d:"Só existe se f for bijetora. Se f(a) = b, então f⁻¹(b) = a. Escreva y = f(x) e isole x.", ex:"f(x) = x + 7 ⇒ f⁻¹(x) = x − 7.", dg:null }
+];
+
+/* ================= ARENA 2D (canvas) ================= */
+const $ = id => document.getElementById(id);
+const RM = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const cv = $("arena"), ctx = cv.getContext("2d");
+const W = 640, H = 260, GROUND = 214, HX = 150, EX = 480;
+const OUT = "#14112b";
+const A = { region:4, enemy:null, enemyAlpha:1, heroDown:false, heroWin:false, anim:null,
+  heroFlash:0, enemyFlash:0, shake:0, parts:[], texts:[], slashes:[] };
+const STARS = Array.from({length:46}, (_,i)=>({ x:(i*137.5)%W, y:(i*53.7)%150 + 6, r:(i%3)*.5+.8, p:i*.7 }));
+
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = W*dpr; cv.height = H*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+function rrp(x,y,w,h,r){ ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(x,y,w,h,r); else ctx.rect(x,y,w,h); }
+function circP(x,y,r){ ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); }
+function ellP(x,y,rx,ry){ ctx.beginPath(); ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2); }
+function fs(fill,lw){ ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = lw || 3; ctx.strokeStyle = OUT; ctx.lineJoin = "round"; ctx.stroke(); }
+function fl(fill){ ctx.fillStyle = fill; ctx.fill(); }
+const ease = p => 1 - Math.pow(1-p, 3);
+const wob = (t, f, a) => RM ? 0 : Math.sin(t*f)*a;
+
+/* ---- Cenários ---- */
+function drawBg(r, t){
+  const g = ctx.createLinearGradient(0,0,0,GROUND);
+  g.addColorStop(0,"#13153a"); g.addColorStop(1,"#2c2368");
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,GROUND);
+  STARS.forEach(s=>{ ctx.globalAlpha = .45 + (RM ? .2 : Math.sin(t*2+s.p)*.3); circP(s.x,s.y,s.r); fl("#f3f1ff"); });
+  ctx.globalAlpha = 1;
+  if(r === 0){ // vale
+    ctx.beginPath(); ctx.moveTo(0,GROUND); ctx.quadraticCurveTo(120,90,290,GROUND); fl("#272a66");
+    ctx.beginPath(); ctx.moveTo(220,GROUND); ctx.quadraticCurveTo(420,70,640,GROUND); fl("#22245c");
+    ctx.strokeStyle = "rgba(255,200,94,.5)"; ctx.lineWidth = 2; ctx.beginPath();
+    ctx.moveTo(430,118); ctx.lineTo(440,140); ctx.lineTo(428,158); ctx.lineTo(444,182); ctx.stroke();
+  } else if(r === 1){ // ilhas
+    ctx.fillStyle = "#1f3a72"; ctx.fillRect(0,GROUND-34,W,34);
+    ctx.strokeStyle = "rgba(111,211,255,.35)"; ctx.lineWidth = 2;
+    for(let i=0;i<8;i++){ const x = (i*90 + (RM?0:t*12)) % (W+60) - 30; ctx.beginPath(); ctx.moveTo(x,GROUND-18); ctx.quadraticCurveTo(x+12,GROUND-24,x+24,GROUND-18); ctx.stroke(); }
+    [[90,60],[330,40],[560,52]].forEach(([x,w],i)=>{
+      ellP(x,GROUND-34,w,12); fl("#2a2d6c");
+      if(i !== 1){ ctx.strokeStyle = "#2a2d6c"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x,GROUND-40); ctx.quadraticCurveTo(x+6,GROUND-70,x+2,GROUND-86); ctx.stroke();
+        ellP(x-8,GROUND-88,14,5); fl("#2a2d6c"); ellP(x+12,GROUND-86,14,5); fl("#2a2d6c"); }
+    });
+  } else if(r === 2){ // torre
+    ctx.fillStyle = "#24275f";
+    ctx.beginPath(); ctx.moveTo(540,GROUND); ctx.lineTo(548,58); ctx.lineTo(560,70); ctx.lineTo(572,50); ctx.lineTo(586,66); ctx.lineTo(598,54); ctx.lineTo(606,GROUND); ctx.closePath(); ctx.fill();
+    ctx.fillRect(40,110,46,GROUND-110); ctx.fillRect(34,100,58,12);
+    ctx.fillStyle = "rgba(255,200,94,.7)";
+    [[566,90],[566,130],[580,170],[56,130],[68,160]].forEach(([x,y])=>ctx.fillRect(x,y,7,11));
+  } else if(r === 3){ // ponte quebrada
+    ctx.strokeStyle = "#2c2f70"; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(0,120); ctx.lineTo(270,120); ctx.moveTo(370,128); ctx.lineTo(640,120); ctx.stroke();
+    ctx.lineWidth = 6;
+    [[60,170],[200,120]].forEach(([x])=>{ ctx.beginPath(); ctx.arc(x+70,GROUND,70,Math.PI,0); ctx.stroke(); });
+    ctx.beginPath(); ctx.arc(510,GROUND,80,Math.PI,0); ctx.stroke();
+    ctx.lineWidth = 3; for(let x=20;x<270;x+=30){ ctx.beginPath(); ctx.moveTo(x,120); ctx.lineTo(x,GROUND); ctx.stroke(); }
+  } else { // portal
+    const cx = EX, cy = GROUND-78, rot = RM ? 0 : t*.8;
+    const rg = ctx.createRadialGradient(cx,cy,10,cx,cy,100);
+    rg.addColorStop(0,"rgba(181,123,255,.45)"); rg.addColorStop(1,"rgba(181,123,255,0)");
+    ctx.fillStyle = rg; ctx.fillRect(cx-110,cy-110,220,220);
+    for(let i=0;i<5;i++){
+      ctx.strokeStyle = i%2 ? "rgba(255,200,94,.7)" : "rgba(181,123,255,.85)";
+      ctx.lineWidth = 4; ctx.beginPath();
+      ctx.arc(cx,cy,92-i*9, rot*(i%2?-1:1)+i, rot*(i%2?-1:1)+i+Math.PI*1.3); ctx.stroke();
+    }
+  }
+  // chão
+  ctx.fillStyle = "#1a1c48"; ctx.fillRect(0,GROUND,W,H-GROUND);
+  ctx.fillStyle = "#3b3f88"; ctx.fillRect(0,GROUND,W,3);
+  ctx.fillStyle = "#262a63";
+  for(let x=12;x<W;x+=37){ ctx.fillRect(x,GROUND+12+(x%3)*7,10,3); }
+}
+
+/* ---- Herói ---- */
+function drawHero(x, t, sw){
+  ctx.save(); ctx.translate(x, GROUND);
+  ellP(0,3,30,7); fl("rgba(0,0,0,.35)");
+  if(A.heroDown){ ctx.translate(-34,-14); ctx.rotate(-Math.PI/2); }
+  const bob = A.heroWin ? -Math.abs(Math.sin(t*5))*22 : wob(t,3,1.5);
+  ctx.translate(0,bob);
+  ctx.beginPath(); ctx.moveTo(-8,-58); ctx.quadraticCurveTo(-36,-34+wob(t,4,3),-30,-8); ctx.lineTo(2,-14); ctx.closePath(); fs("#8f55e0");
+  rrp(-13,-24,10,20,3); fs("#3b3f88"); rrp(3,-24,10,20,3); fs("#3b3f88");
+  rrp(-15,-8,13,8,3); fs("#5a3a22"); rrp(2,-8,15,8,3); fs("#5a3a22");
+  rrp(-17,-58,34,38,9); fs("#ffc85e");
+  ctx.fillStyle = "#b9822a"; ctx.fillRect(-16,-34,32,5);
+  rrp(-4,-36,8,9,2); fs("#cfd6ee",2);
+  circP(-19,-38,14); fs("#b57bff");
+  circP(-19,-38,7.5); ctx.lineWidth = 2.5; ctx.strokeStyle = "#ffc85e"; ctx.stroke();
+  circP(2,-74,17); fs("#f2c29b");
+  ctx.beginPath(); ctx.arc(2,-77,19,Math.PI,0); ctx.closePath(); fs("#cfd6ee");
+  ctx.fillStyle = "#8d97bd"; ctx.fillRect(-16,-80,36,4);
+  ctx.beginPath(); ctx.moveTo(0,-95); ctx.quadraticCurveTo(-20,-110,-30,-90); ctx.quadraticCurveTo(-14,-97,0,-92); ctx.closePath(); fs("#ff6f80");
+  if(A.heroDown){
+    ctx.lineWidth = 2; ctx.strokeStyle = OUT;
+    [[10,-68],[17,-68]].forEach(([ex,ey])=>{ ctx.beginPath(); ctx.moveTo(ex-2.5,ey-2.5); ctx.lineTo(ex+2.5,ey+2.5); ctx.moveTo(ex+2.5,ey-2.5); ctx.lineTo(ex-2.5,ey+2.5); ctx.stroke(); });
+  } else {
+    const blink = (t % 3.4) < 0.12;
+    ctx.fillStyle = OUT; ctx.fillRect(8,-71,3.5,blink?1.5:6); ctx.fillRect(15,-71,3.5,blink?1.5:6);
+    if(A.heroWin){ ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(13,-64,4,0.1,Math.PI-0.1); ctx.stroke(); }
+  }
+  circP(17,-62,3); fl("rgba(255,111,128,.45)");
+  ctx.save(); ctx.translate(16,-42); ctx.rotate(A.heroDown ? 1.2 : sw);
+  ctx.beginPath(); ctx.moveTo(-3,-12); ctx.lineTo(-3,-56); ctx.lineTo(0,-64); ctx.lineTo(3,-56); ctx.lineTo(3,-12); ctx.closePath(); fs("#e8f1ff",2.5);
+  rrp(-10,-14,20,5,2); fs("#ffc85e",2.5);
+  rrp(-2.5,-10,5,12,2); fs("#6b4a2b",2);
+  circP(0,0,5.5); fs("#f2c29b",2.5);
+  ctx.restore();
+  ctx.restore();
+}
+
+/* ---- Monstros (origem nos pés, virados para a esquerda) ---- */
+function blob(col, s){
+  ctx.save(); ctx.scale(1/s, s);
+  ctx.beginPath(); ctx.moveTo(-44,0); ctx.bezierCurveTo(-48,-68,48,-68,44,0); ctx.closePath(); fs(col);
+  ellP(-18,-36,9,5); fl("rgba(255,255,255,.45)");
+  circP(-15,-26,9); fs("#ffffff",2.5); circP(10,-26,9); fs("#ffffff",2.5);
+  circP(-18,-25,4); fl(OUT); circP(7,-25,4); fl(OUT);
+  ctx.lineWidth = 3; ctx.strokeStyle = OUT;
+  ctx.beginPath(); ctx.moveTo(-25,-39); ctx.lineTo(-7,-34); ctx.moveTo(1,-34); ctx.lineTo(19,-39); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-12,-11); ctx.quadraticCurveTo(-3,-17,6,-11); ctx.stroke();
+  ctx.restore();
+}
+function drawSlime(t){
+  const s = 1 + wob(t,4,.05);
+  ellP(0,3,46,8); fl("rgba(0,0,0,.35)");
+  blob("#56c7e8", s);
+  ctx.save(); ctx.translate(58,0); ctx.scale(.42,.42); blob("#56c7e8", 1 + wob(t+1,4,.06)); ctx.restore();
+}
+function drawGhost(t){
+  const fy = -48 + wob(t,2.2,7);
+  ellP(0,3,30,6); fl("rgba(0,0,0,.28)");
+  ctx.save(); ctx.translate(0,fy);
+  ctx.beginPath(); ctx.moveTo(-32,0); ctx.arc(0,0,32,Math.PI,0); ctx.lineTo(32,44);
+  for(let i=0;i<4;i++){ const x0 = 32 - i*16; ctx.quadraticCurveTo(x0-8, 44 + (i%2 ? -7 : 7) + wob(t+i,5,2), x0-16, 44); }
+  ctx.closePath(); ctx.globalAlpha *= .95; fs("#e7e1ff"); ctx.globalAlpha /= .95;
+  ellP(-13,-2,6,9); fl(OUT); ellP(8,-2,6,9); fl(OUT);
+  circP(-15,-5,2); fl("#ffffff"); circP(6,-5,2); fl("#ffffff");
+  ellP(-4,17,5,7); fl(OUT);
+  ctx.beginPath(); ctx.moveTo(-30,14); ctx.quadraticCurveTo(-48,10+wob(t,4,4),-44,24); ctx.lineTo(-30,24); ctx.closePath(); fs("#e7e1ff");
+  ctx.restore();
+}
+function drawGolem(t){
+  const b = wob(t,2,1.5), glow = .6 + (RM ? .2 : Math.sin(t*3)*.3);
+  ellP(0,3,48,8); fl("rgba(0,0,0,.35)");
+  rrp(-30,-28,22,28,4); fs("#5b5884"); rrp(8,-28,22,28,4); fs("#5b5884");
+  rrp(-58,-80+b,20,50,6); fs("#5b5884"); rrp(38,-80+b,20,50,6); fs("#5b5884");
+  rrp(-38,-86+b,76,60,8); fs("#7d7aa8");
+  ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-20,-80+b); ctx.lineTo(-12,-66+b); ctx.lineTo(-20,-56+b); ctx.moveTo(18,-48+b); ctx.lineTo(26,-36+b); ctx.stroke();
+  ctx.globalAlpha *= glow; circP(0,-58+b,9); fl("#ffc85e"); ctx.globalAlpha /= glow;
+  circP(0,-58+b,9); ctx.lineWidth = 2.5; ctx.strokeStyle = OUT; ctx.stroke();
+  rrp(-22,-118+b,44,34,7); fs("#7d7aa8");
+  ctx.globalAlpha *= glow; ctx.fillStyle = "#ffc85e"; ctx.fillRect(-15,-106+b,10,5); ctx.fillRect(4,-106+b,10,5); ctx.globalAlpha /= glow;
+}
+function drawBat(t){
+  const fy = -66 + wob(t,3,6), flap = RM ? .6 : .6 + Math.sin(t*12)*.45;
+  ellP(0,3,34,6); fl("rgba(0,0,0,.3)");
+  ctx.save(); ctx.translate(0,fy);
+  [-1,1].forEach(side=>{
+    ctx.save(); ctx.scale(side,1);
+    ctx.beginPath(); ctx.moveTo(12,-4); ctx.lineTo(64,-12-30*flap); ctx.lineTo(60,8); ctx.lineTo(48,2); ctx.lineTo(40,14); ctx.lineTo(28,6); ctx.lineTo(18,12); ctx.closePath(); fs("#4a3577");
+    ctx.restore();
+  });
+  ellP(0,8,20,24); fs("#3a2a5e");
+  [[-13,"f"],[13,"g"]].forEach(([hx,lab])=>{
+    ctx.beginPath(); ctx.moveTo(hx-10,-26); ctx.lineTo(hx-7,-40); ctx.lineTo(hx-2,-28); ctx.closePath(); fs("#3a2a5e",2.5);
+    ctx.beginPath(); ctx.moveTo(hx+2,-28); ctx.lineTo(hx+7,-40); ctx.lineTo(hx+10,-26); ctx.closePath(); fs("#3a2a5e",2.5);
+    circP(hx,-18,13); fs("#3a2a5e");
+    circP(hx-5,-19,3); fl("#ff6f80"); circP(hx+3,-19,3); fl("#ff6f80");
+    ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.moveTo(hx-4,-10); ctx.lineTo(hx-2,-5); ctx.lineTo(hx,-10); ctx.moveTo(hx+1,-10); ctx.lineTo(hx+3,-5); ctx.lineTo(hx+5,-10); ctx.fill();
+    ctx.fillStyle = "#ffc85e"; ctx.font = "700 11px 'JetBrains Mono', monospace"; ctx.textAlign = "center"; ctx.fillText(lab, hx, -25);
+  });
+  ctx.restore();
+}
+function drawCaos(t){
+  const fy = -6 + wob(t,1.8,5), pulse = .7 + (RM ? .15 : Math.sin(t*4)*.25);
+  ellP(0,3,42,8); fl("rgba(0,0,0,.35)");
+  ctx.save(); ctx.translate(0,fy);
+  rrp(-46,-124,6,122,3); fs("#6b4a2b");
+  const og = ctx.createRadialGradient(-43,-132,2,-43,-132,22);
+  og.addColorStop(0,"rgba(255,255,255,.95)"); og.addColorStop(.35,"rgba(181,123,255,.9)"); og.addColorStop(1,"rgba(181,123,255,0)");
+  ctx.globalAlpha *= pulse; ctx.fillStyle = og; ctx.fillRect(-68,-156,50,50); ctx.globalAlpha /= pulse;
+  circP(-43,-132,9); fs("#b57bff",2.5);
+  ctx.beginPath(); ctx.moveTo(-26,-74); ctx.quadraticCurveTo(44,-60,40,0); ctx.lineTo(16,0); ctx.closePath(); fs("#2b1d55");
+  ctx.beginPath(); ctx.moveTo(-32,0); ctx.lineTo(-18,-82); ctx.lineTo(18,-82); ctx.lineTo(32,0); ctx.closePath(); fs("#b42a46");
+  ctx.fillStyle = "#ffc85e"; ctx.fillRect(-30,-8,62,5);
+  ctx.fillStyle = "#2a1630"; ctx.fillRect(-21,-50,42,6);
+  circP(-43,-62,6); fs("#c9e0c9",2.5);
+  circP(0,-94,16); fs("#c9e0c9");
+  ctx.fillStyle = "#ff6f80"; ctx.fillRect(-12,-98,6,3); ctx.fillRect(-1,-98,6,3);
+  ctx.lineWidth = 3; ctx.strokeStyle = OUT; ctx.beginPath();
+  ctx.moveTo(-3,-88); ctx.quadraticCurveTo(-12,-82,-18,-88); ctx.moveTo(-3,-88); ctx.quadraticCurveTo(6,-82,12,-88); ctx.stroke();
+  ellP(0,-106,32,6); fs("#2b1d55");
+  ctx.beginPath(); ctx.moveTo(-22,-108); ctx.lineTo(22,-108); ctx.lineTo(8,-150); ctx.quadraticCurveTo(22,-160,30,-148); ctx.quadraticCurveTo(14,-150,4,-150); ctx.closePath(); fs("#2b1d55");
+  rrp(-19,-116,40,7,1); fs("#ffc85e",2);
+  ctx.restore();
+}
+const ENEMY_DRAW = { slime:drawSlime, ghost:drawGhost, golem:drawGolem, bat:drawBat, caos:drawCaos };
+
+/* ---- Efeitos ---- */
+function burst(x,y,cols,n){
+  for(let i=0;i<n;i++){ const a = Math.random()*Math.PI*2, v = 2 + Math.random()*4;
+    A.parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-2,life:1,c:cols[i%cols.length],s:3+Math.random()*4}); }
+}
+function popText(x,y,text,c){ A.texts.push({x,y,text,c,t0:performance.now()}); }
+function drawFx(now){
+  A.slashes = A.slashes.filter(s=>{
+    const age = (now - s.t0) / 260; if(age >= 1) return false;
+    ctx.save(); ctx.globalAlpha = 1 - age; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 8*(1-age)+1; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.arc(s.x, s.y, 46 + age*14, -1.4, 0.9); ctx.stroke(); ctx.restore(); return true;
+  });
+  A.parts = A.parts.filter(p=>{
+    p.x += p.vx; p.y += p.vy; p.vy += .22; p.life -= .025;
+    if(p.life <= 0) return false;
+    ctx.globalAlpha = p.life; ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, p.s, p.s); ctx.globalAlpha = 1; return true;
+  });
+  A.texts = A.texts.filter(o=>{
+    const age = (now - o.t0) / 1100; if(age >= 1) return false;
+    ctx.save(); ctx.globalAlpha = 1 - age*age; ctx.font = "26px 'Lilita One', 'Trebuchet MS', sans-serif"; ctx.textAlign = "center";
+    ctx.lineWidth = 5; ctx.strokeStyle = OUT; ctx.strokeText(o.text, o.x, o.y - age*40);
+    ctx.fillStyle = o.c; ctx.fillText(o.text, o.x, o.y - age*40); ctx.restore(); return true;
+  });
+}
+
+/* ---- Animações de combate ---- */
+function play(type, dur, impactAt, onImpact){
+  return new Promise(res=>{ A.anim = { type, t0:performance.now(), dur: RM ? dur*.6 : dur, impactAt, onImpact, impacted:false, p:0, res }; });
+}
+function offsets(){
+  let hx = 0, sw = 0.35, ex = 0, ey = 0;
+  const a = A.anim;
+  if(a){
+    const p = a.p;
+    if(a.type === "hero"){
+      if(p < .3){ hx = ease(p/.3)*225; sw = .35 - 1.4*(p/.3); }
+      else if(p < .55){ hx = 225; sw = -1.05 + 3.2*ease((p-.3)/.25); }
+      else { const q = ease((p-.55)/.45); hx = 225*(1-q); sw = 2.15 - 1.8*q; }
+    } else if(a.type === "enemy"){
+      if(p < .35) ex = -ease(p/.35)*225;
+      else if(p < .5) ex = -225;
+      else ex = -225*(1-ease((p-.5)/.5));
+    } else if(a.type === "die"){
+      A.enemyAlpha = 1 - p; ey = p*30;
+    }
+  }
+  return {hx, sw, ex, ey};
+}
+function hitEnemy(label){
+  A.enemyFlash = 450; A.shake = 10;
+  A.slashes.push({x:EX-10, y:GROUND-60, t0:performance.now()});
+  burst(EX, GROUND-60, ["#ffc85e","#ffffff","#b57bff"], 22);
+  popText(EX, GROUND-130, label, "#ffc85e");
+  sfx("slash");
+}
+function hitHero(){
+  A.heroFlash = 450; A.shake = 10;
+  burst(HX, GROUND-60, ["#ff6f80","#ffffff"], 18);
+  popText(HX, GROUND-120, "−1 ♥", "#ff6f80");
+  sfx("hurt");
+}
+
+let last = performance.now();
+function frame(now){
+  const dt = now - last; last = now;
+  const t = now / 1000;
+  if(A.anim){
+    const a = A.anim; a.p = Math.min(1, (now - a.t0) / a.dur);
+    if(!a.impacted && a.p >= a.impactAt){ a.impacted = true; if(a.onImpact) a.onImpact(); }
+    if(a.p >= 1){ A.anim = null; a.res(); }
+  }
+  if(!$("arena-wrap").hidden){
+    const o = offsets();
+    ctx.save(); ctx.clearRect(0,0,W,H);
+    if(A.shake > .4 && !RM) ctx.translate((Math.random()-.5)*A.shake, (Math.random()-.5)*A.shake);
+    A.shake *= .86;
+    drawBg(A.region, t);
+    if(A.enemy && A.enemyAlpha > .01 && !(A.enemyFlash > 0 && Math.floor(now/70) % 2 === 0)){
+      ctx.save(); ctx.globalAlpha = A.enemyAlpha; ctx.translate(EX + o.ex, GROUND + o.ey);
+      ENEMY_DRAW[A.enemy.kind](t); ctx.restore();
+    }
+    if(!(A.heroFlash > 0 && Math.floor(now/70) % 2 === 0)) drawHero(HX + o.hx, t, o.sw);
+    drawFx(now);
+    ctx.restore();
+  }
+  A.heroFlash = Math.max(0, A.heroFlash - dt); A.enemyFlash = Math.max(0, A.enemyFlash - dt);
+  requestAnimationFrame(frame);
+}
+
+/* ================= ESTADO DO JOGO ================= */
+const S = { name:"Guerreiro(a)", phase:0, pools:[], ptr:0, q:null, score:0, hearts:3, enemyHp:2, hits:0, turns:0, hintsUsed:0, hintNow:false, answered:false, cleared:0, tutReturn:"s-title" };
+const SCREENS = ["s-title","s-story","s-tut","s-battle","s-end"];
+function show(id){
+  SCREENS.forEach(s=>$(s).hidden = s !== id);
+  $("arena-wrap").hidden = !(id === "s-title" || id === "s-battle" || id === "s-end");
+  document.body.classList.toggle("battle", id === "s-battle");
+  $("bars").hidden = id !== "s-battle";
+  $("topbar").hidden = id !== "s-battle";
+  window.scrollTo({top:0, behavior:"auto"});
+}
+function shuffle(a){ a = a.slice(); for(let i=a.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]] = [a[j],a[i]]; } return a; }
+function getRecord(){ try{ return Number(localStorage.getItem("operacao-portal-recorde")) || 0; }catch(e){ return 0; } }
+function setRecord(v){ try{ localStorage.setItem("operacao-portal-recorde", String(v)); }catch(e){} }
+function showRecord(){ const r = getRecord(), el = $("record"); el.hidden = !r; el.textContent = "Seu recorde: " + r + " pontos"; }
+
+const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="CL" d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3.2 1.7-2 3.1-3.2 5.3-3.2 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21z"/></svg>';
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="CL" d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>';
+
+function updateBars(){
+  const p = PHASES[S.phase];
+  $("hero-name").textContent = S.name;
+  $("hearts").innerHTML = [0,1,2].map(i=>HEART.replace("CL", i < S.hearts ? "heart-on" : "heart-off")).join("");
+  $("hearts").setAttribute("aria-label", S.hearts + " de 3 corações");
+  $("enemy-name").textContent = p.enemy;
+  $("enemy-hp").innerHTML = Array.from({length:p.hp}, (_,i)=>`<i class="${i < S.enemyHp ? "" : "off"}"></i>`).join("");
+  $("enemy-hp").setAttribute("aria-label", "Vida do monstro: " + S.enemyHp + " de " + p.hp);
+  $("tb-score").textContent = S.score;
+  $("tb-region").textContent = p.name;
+  $("tb-count").textContent = "Região " + (S.phase+1) + " de " + PHASES.length + " · Turno " + (S.turns + (S.answered ? 0 : 1));
+}
+function renderMap(){
+  $("map").innerHTML = PHASES.map((p,i)=>{
+    const cls = i < S.phase ? "done" : (i === S.phase ? "now" : "");
+    return (i ? '<div class="link"></div>' : "") + `<div class="node ${cls}"><div class="dot">${i < S.phase ? "✓" : i+1}</div><small>${p.name}</small></div>`;
+  }).join("");
+}
+
+function newRun(){
+  S.pools = PHASES.map(p=>shuffle(p.qs));
+  S.phase = 0; S.score = 0; S.hearts = 3; S.hits = 0; S.turns = 0; S.hintsUsed = 0; S.cleared = 0;
+}
+function enterPhase(prevCleared){
+  const p = PHASES[S.phase];
+  S.enemyHp = p.hp; S.ptr = 0; S.answered = false;
+  Object.assign(A, { region:S.phase, enemy:p, enemyAlpha:1, heroDown:false, heroWin:false });
+  renderMap();
+  const ban = $("phase-banner");
+  ban.hidden = !prevCleared;
+  if(prevCleared) ban.textContent = PHASES[S.phase-1].enemy + " foi derrotado(a)! " + PHASES[S.phase-1].name + " está livre.";
+  $("ph-avatar").textContent = p.initials;
+  $("ph-who").textContent = p.enemy;
+  $("ph-line").textContent = p.line(S.name);
+  $("ph-concept").textContent = p.concept;
+  $("ph-rule").textContent = p.rule;
+  $("intro-panel").hidden = false; $("q-panel").hidden = true;
+  updateBars();
+  show("s-battle");
+}
+function startTurn(){
+  const pool = S.pools[S.phase];
+  const q = S.q = pool[S.ptr % pool.length]; S.ptr++;
+  S.answered = false; S.hintNow = false;
+  $("intro-panel").hidden = true; $("q-panel").hidden = false;
+  updateBars();
+  $("q-text").innerHTML = q.text;
+  $("q-diagram").innerHTML = q.diagram ? `<div class="dg-box">${diagram(q.diagram)}</div>` : "";
+  const order = q.fixed ? q.options.map((_,i)=>i) : shuffle(q.options.map((_,i)=>i));
+  const box = $("q-opts"); box.innerHTML = "";
+  order.forEach((oi,pos)=>{
+    const b = document.createElement("button");
+    b.className = "opt" + (q.mono ? " mono-opt" : "");
+    b.dataset.idx = oi;
+    b.innerHTML = `<span class="k">${pos+1}</span><span></span>`;
+    b.lastChild.textContent = q.options[oi];
+    b.addEventListener("click", ()=>answer(oi, b));
+    box.appendChild(b);
+  });
+  $("q-hint").hidden = true; $("q-fb").hidden = true; $("b-next").hidden = true;
+  $("b-hint").hidden = false; $("b-hint").disabled = false;
+  $("q-panel").classList.remove("flash-bad");
+  window.scrollTo({top:0, behavior:"auto"});
+}
+async function answer(oi, btn){
+  if(S.answered) return;
+  S.answered = true; S.turns++;
+  const q = S.q, ok = oi === q.answer, p = PHASES[S.phase];
+  document.querySelectorAll("#q-opts .opt").forEach(b=>{
+    b.disabled = true;
+    const i = Number(b.dataset.idx);
+    if(i === q.answer) b.classList.add("right");
+    else if(b === btn) b.classList.add("wrong");
+    else b.classList.add("dim");
+  });
+  $("b-hint").hidden = true;
+  const fb = $("q-fb");
+  if(ok){
+    const pts = S.hintNow ? 50 : 100;
+    S.score += pts; S.hits++;
+    fb.className = "fb ok";
+    fb.innerHTML = `<h3>${S.hintNow ? "Acertou! Golpe certeiro." : "Acertou! Golpe crítico!"} +${pts}</h3><p></p>`;
+  }else{
+    const panel = $("q-panel"); void panel.offsetWidth; panel.classList.add("flash-bad");
+    fb.className = "fb bad";
+    fb.innerHTML = `<h3>Errou! ${p.enemy} contra-atacou.</h3><p></p>`;
+  }
+  fb.querySelector("p").textContent = q.explain;
+  fb.hidden = false;
+  fb.scrollIntoView({block:"nearest", behavior: RM ? "auto" : "smooth"});
+  sfx(ok ? "ok" : "bad");
+  if(ok){
+    await play("hero", 900, .42, ()=>{ S.enemyHp--; hitEnemy(S.hintNow ? "−1" : "CRÍTICO!"); updateBars(); });
+    if(S.enemyHp <= 0){
+      await play("die", 900, .02, ()=>{ sfx("die"); burst(EX, GROUND-60, ["#ffc85e","#4fe3a9","#ffffff"], 34); });
+      A.enemyAlpha = 0;
+      const ko = document.createElement("p"); ko.className = "ko";
+      ko.textContent = p.enemy + (S.phase === PHASES.length-1 ? " foi derrotado! O Portal Inverso está fechando." : " foi derrotado(a)!");
+      fb.appendChild(ko);
+    }
+  }else{
+    await play("enemy", 900, .42, ()=>{ S.hearts--; hitHero(); updateBars(); });
+    if(S.hearts <= 0) A.heroDown = true;
+  }
+  updateBars();
+  const nb = $("b-next");
+  nb.textContent = S.hearts <= 0 ? "Ver resultado"
+    : S.enemyHp <= 0 ? (S.phase === PHASES.length-1 ? "Ver o final" : "Seguir para a próxima região")
+    : "Próximo turno";
+  nb.hidden = false; nb.focus({preventScroll:true});
+}
+function next(){
+  sfx("click");
+  if(S.hearts <= 0) return end(false);
+  if(S.enemyHp > 0) return startTurn();
+  S.cleared++;
+  if(S.phase === PHASES.length-1) return end(true);
+  S.phase++; sfx("phase");
+  enterPhase(true);
+}
+function useHint(){
+  if(S.answered || S.hintNow) return;
+  S.hintNow = true; S.hintsUsed++;
+  const h = $("q-hint"); h.textContent = "Dica: " + S.q.hint; h.hidden = false;
+  $("b-hint").disabled = true;
+}
+function end(win){
+  sfx(win ? "win" : "lose");
+  const rec = Math.max(getRecord(), S.score); setRecord(rec);
+  if(win){ A.enemy = null; A.heroWin = true; A.region = 4; }
+  $("end-eyebrow").textContent = win ? "Missão cumprida" : "Fim de jogo";
+  $("end-title").textContent = win ? "Funcionália está salva!" : "O Dr. Caos venceu desta vez";
+  const av = $("end-avatar");
+  if(win){
+    av.textContent = "I"; av.className = "avatar mentor";
+    $("end-who").textContent = "Mestra Imagem";
+    $("end-line").textContent = `Você conseguiu, ${S.name}! O Dr. Caos foi lançado pelo Portal Inverso e cada viajante voltou ao seu destino. Injetora, sobrejetora, bijetora, composta e inversa: agora você conhece todas as leis dos portais.`;
+  }else{
+    av.textContent = PHASES[S.phase].initials; av.className = "avatar villain";
+    $("end-who").textContent = PHASES[S.phase].enemy;
+    $("end-line").textContent = `Seus corações acabaram, ${S.name}. Os portais continuam embaralhados... por enquanto. Revise os conceitos e volte para a revanche.`;
+  }
+  $("end-score").textContent = S.score;
+  const stars = win ? S.hearts : 0;
+  $("end-stars").innerHTML = [0,1,2].map(i=>STAR.replace("CL", i < stars ? "star-on" : "star-off")).join("");
+  $("end-stars").setAttribute("aria-label", stars + " de 3 estrelas");
+  $("end-hits").textContent = S.hits + " / " + S.turns;
+  $("end-hints").textContent = S.hintsUsed;
+  $("end-regions").textContent = S.cleared + " / " + PHASES.length;
+  $("end-record").textContent = rec;
+  show("s-end");
+}
+
+/* ================= EVENTOS ================= */
+function openTut(from){ S.tutReturn = from; show("s-tut"); }
+$("b-play").addEventListener("click", ()=>{ sfx("click"); show("s-story"); $("i-name").focus(); });
+$("b-tut1").addEventListener("click", ()=>{ sfx("click"); openTut("s-title"); });
+$("b-story-back").addEventListener("click", ()=>show("s-title"));
+$("b-story-next").addEventListener("click", ()=>{
+  const n = $("i-name").value.trim();
+  S.name = n || "Guerreiro(a)";
+  sfx("click"); openTut("story");
+});
+$("i-name").addEventListener("keydown", e=>{ if(e.key === "Enter") $("b-story-next").click(); });
+$("b-tut-back").addEventListener("click", ()=>show(S.tutReturn === "story" ? "s-story" : S.tutReturn === "end" ? "s-end" : "s-title"));
+$("b-tut-go").addEventListener("click", ()=>{
+  sfx("click");
+  if(S.tutReturn === "s-title"){ show("s-story"); return; }
+  newRun(); enterPhase(false);
+});
+$("b-fight").addEventListener("click", ()=>{ sfx("click"); startTurn(); });
+$("b-hint").addEventListener("click", useHint);
+$("b-next").addEventListener("click", next);
+$("b-again").addEventListener("click", ()=>{ sfx("click"); newRun(); enterPhase(false); });
+$("b-review").addEventListener("click", ()=>openTut("end"));
+["b-sound1","b-sound2"].forEach(id=>$(id).addEventListener("click", ()=>setSound(!soundOn)));
+document.addEventListener("keydown", e=>{
+  if($("s-battle").hidden || $("q-panel").hidden || S.answered || e.target.tagName === "INPUT") return;
+  if(/^[1-4]$/.test(e.key)){
+    const b = document.querySelectorAll("#q-opts .opt")[Number(e.key)-1];
+    if(b) b.click();
+  }
+});
+window.addEventListener("resize", resize);
+
+/* ================= INÍCIO ================= */
+$("concepts").innerHTML = CONCEPTS.map(c=>`
+  <div class="concept"><h3>${c.t}</h3>${c.dg ? `<div class="dg-box">${diagram(c.dg,true)}</div>` : ""}<p>${c.d}</p><p class="ex">${c.ex}</p></div>`).join("");
+showRecord();
+resize();
+A.enemy = PHASES[4]; A.region = 4;
+requestAnimationFrame(frame);
+})();
+</script>
+
+</body>
+</html>
