@@ -259,7 +259,7 @@ footer{margin-top:10px;color:var(--muted);font-size:13px;text-align:center}
     <span class="eyebrow">Prólogo</span>
     <h2 style="font-size:36px">O reino das duas margens</h2>
     <div class="panel stack story">
-      <p>Funcionália é um reino de duas margens. No <b>Domínio</b> vivem os viajantes. No <b>Contradomínio</b> ficam os seus destinos. Entre as margens, portais mágicos levam cada viajante a <b>exatamente um</b> destino. É essa regra que faz de cada portal uma <b>função</b>.</p>
+      <p>O <b>Reino das Funções</b> tem duas margens. No <b>Domínio</b> vivem os viajantes. No <b>Contradomínio</b> ficam os seus destinos. Entre as margens, portais mágicos levam cada viajante a <b>exatamente um</b> destino. É essa regra que faz de cada portal uma <b>função</b>.</p>
       <p>O <b>Dr. Caos</b> invadiu a Central dos Portais, embaralhou tudo e espalhou seus monstros pelas cinco regiões do reino. Cada monstro guarda um portal estragado.</p>
       <p>A <b>Mestra Imagem</b>, guardiã mais antiga do reino, entregou a você a <b>Espada do Domínio</b>. Ela tem uma regra: só corta quando você entende a matemática do portal. Resposta certa vira golpe. Resposta errada abre a guarda para o monstro atacar.</p>
       <div class="field">
@@ -1028,7 +1028,7 @@ function end(win){
   const rec = Math.max(getRecord(), S.score); setRecord(rec);
   if(win){ A.enemy = null; A.heroWin = true; A.region = 4; }
   $("end-eyebrow").textContent = win ? "Missão cumprida" : "Fim de jogo";
-  $("end-title").textContent = win ? "Funcionália está salva!" : "O Dr. Caos venceu desta vez";
+  $("end-title").textContent = win ? "O Reino das Funções está salvo!" : "O Dr. Caos venceu desta vez";
   const av = $("end-avatar");
   if(win){
     av.textContent = "I"; av.className = "avatar mentor";
