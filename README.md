@@ -10,7 +10,7 @@ Projeto Aplicado de Matemática Discreta, UNIFOR, Tema 4: Funções.
 2. Digite o nome do(a) guerreiro(a) e leia a tela "Como jogar".
 3. Enfrente os 5 monstros do Dr. Caos, um por região. Cada pergunta respondida certo é um golpe de espada; cada erro é um contra-ataque e custa 1 dos 3 corações.
 
-Cada partida tem 5 perguntas fixas, uma por monstro. Se o jogador erra, o monstro faz uma pergunta reserva; ao todo o jogo tem 21 questões.
+São 5 perguntas, uma por monstro. Se o jogador erra, perde um coração, a alternativa errada sai e a mesma pergunta volta.
 
 ## Tecnologia
 

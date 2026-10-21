@@ -280,12 +280,12 @@ footer{margin-top:10px;color:var(--muted);font-size:13px;text-align:center}
     <div class="panel stack">
       <h3 style="font-size:22px">Regras da batalha</h3>
       <ol class="steps">
-        <li><span>Você vai atravessar <b>5 regiões</b>. Cada uma é guardada por um monstro do Dr. Caos, e na última você enfrenta o próprio Dr. Caos. São <b>5 perguntas</b> por partida, uma por monstro.</span></li>
+        <li><span>Você vai atravessar <b>5 regiões</b>. Cada uma é guardada por um monstro do Dr. Caos, e na última você enfrenta o próprio Dr. Caos. São <b>5 perguntas</b>, uma por monstro.</span></li>
         <li><span>A cada turno aparece um desafio sobre funções. Leia, observe o diagrama de flechas ou a fórmula e clique na resposta. Também dá para usar as teclas <b>1</b> a <b>4</b>.</span></li>
         <li><span><b>Acertou:</b> seu guerreiro ataca e derrota o monstro com um golpe só. A próxima região se abre.</span></li>
-        <li><span><b>Errou:</b> o monstro contra-ataca, você perde <b>1 coração</b> e o monstro faz uma pergunta reserva (o jogo tem 21 questões no total). Você tem 3 corações para a jornada inteira. Sem corações, o Dr. Caos vence.</span></li>
+        <li><span><b>Errou:</b> o monstro contra-ataca, você perde <b>1 coração</b>, a alternativa errada some e você tenta a mesma pergunta de novo. Você tem 3 corações para a jornada inteira. Sem corações, o Dr. Caos vence.</span></li>
         <li><span>Acerto vale <b>100 pontos</b> (golpe crítico). Se precisar, use <b>Pedir dica</b>: o golpe ainda acerta, mas vale 50.</span></li>
-        <li><span>Depois de cada turno aparece a explicação da resposta. Ela é a sua melhor arma para o próximo monstro.</span></li>
+        <li><span>Quando você acerta, aparece a explicação da resposta. Ela é a sua melhor arma para o próximo monstro.</span></li>
       </ol>
     </div>
     <div class="panel stack">
@@ -372,8 +372,8 @@ footer{margin-top:10px;color:var(--muted);font-size:13px;text-align:center}
 
 /* ================= BANCO DE QUESTÕES =================
    Banco com 21 questões (4 por região e 5 na batalha final).
-   A partida tem 5 perguntas fixas: a questão "main" de cada região.
-   As demais são reservas: só aparecem quando o jogador erra (o monstro contra-ataca e pergunta de novo).
+   A partida usa só 5 perguntas: a questão "main" de cada região.
+   Se o jogador erra, o monstro contra-ataca, a alternativa errada sai e a mesma pergunta volta.
    answer = índice da alternativa correta. fixed = não embaralhar as alternativas. */
 const D2 = (a, b, map) => ({ sets:[a,b], labels:["A","B"], maps:[map], fns:["f"] });
 const CLASSES = ["Bijetora","Apenas injetora","Apenas sobrejetora","Nem injetora nem sobrejetora"];
@@ -879,7 +879,7 @@ function frame(now){
 }
 
 /* ================= ESTADO DO JOGO ================= */
-const S = { name:"Guerreiro(a)", phase:0, pools:[], ptr:0, q:null, score:0, hearts:3, enemyHp:2, hits:0, turns:0, hintsUsed:0, hintNow:false, answered:false, cleared:0, tutReturn:"s-title" };
+const S = { name:"Guerreiro(a)", phase:0, q:null, order:[], removed:[], score:0, hearts:3, enemyHp:2, hits:0, turns:0, hintsUsed:0, hintNow:false, answered:false, cleared:0, tutReturn:"s-title" };
 const SCREENS = ["s-title","s-story","s-tut","s-battle","s-end"];
 function show(id){
   SCREENS.forEach(s=>$(s).hidden = s !== id);
@@ -917,7 +917,6 @@ function renderMap(){
 }
 
 function newRun(){
-  S.pools = PHASES.map(p=>[p.qs[p.main], ...shuffle(p.qs.filter((_,i)=>i !== p.main))]);
   S.phase = 0; S.score = 0; S.hearts = 3; S.hits = 0; S.turns = 0; S.hintsUsed = 0; S.cleared = 0;
 }
 function enterPhase(prevCleared){
@@ -937,17 +936,22 @@ function enterPhase(prevCleared){
   updateBars();
   show("s-battle");
 }
-function startTurn(){
-  const pool = S.pools[S.phase];
-  const q = S.q = pool[S.ptr % pool.length]; S.ptr++;
-  S.answered = false; S.hintNow = false;
+function startTurn(retry){
+  if(!retry){
+    const p = PHASES[S.phase];
+    S.q = p.qs[p.main];
+    S.removed = [];
+    S.order = S.q.fixed ? S.q.options.map((_,i)=>i) : shuffle(S.q.options.map((_,i)=>i));
+    S.hintNow = false;
+  }
+  const q = S.q;
+  S.answered = false;
   $("intro-panel").hidden = true; $("q-panel").hidden = false;
   updateBars();
   $("q-text").innerHTML = q.text;
   $("q-diagram").innerHTML = q.diagram ? `<div class="dg-box">${diagram(q.diagram)}</div>` : "";
-  const order = q.fixed ? q.options.map((_,i)=>i) : shuffle(q.options.map((_,i)=>i));
   const box = $("q-opts"); box.innerHTML = "";
-  order.forEach((oi,pos)=>{
+  S.order.filter(oi=>!S.removed.includes(oi)).forEach((oi,pos)=>{
     const b = document.createElement("button");
     b.className = "opt" + (q.mono ? " mono-opt" : "");
     b.dataset.idx = oi;
@@ -956,8 +960,10 @@ function startTurn(){
     b.addEventListener("click", ()=>answer(oi, b));
     box.appendChild(b);
   });
-  $("q-hint").hidden = true; $("q-fb").hidden = true; $("b-next").hidden = true;
-  $("b-hint").hidden = false; $("b-hint").disabled = false;
+  const h = $("q-hint");
+  if(S.hintNow){ h.textContent = "Dica: " + q.hint; h.hidden = false; } else h.hidden = true;
+  $("q-fb").hidden = true; $("b-next").hidden = true;
+  $("b-hint").hidden = false; $("b-hint").disabled = S.hintNow;
   $("q-panel").classList.remove("flash-bad");
   window.scrollTo({top:0, behavior:"auto"});
 }
@@ -968,9 +974,8 @@ async function answer(oi, btn){
   document.querySelectorAll("#q-opts .opt").forEach(b=>{
     b.disabled = true;
     const i = Number(b.dataset.idx);
-    if(i === q.answer) b.classList.add("right");
+    if(ok){ if(i === q.answer) b.classList.add("right"); else b.classList.add("dim"); }
     else if(b === btn) b.classList.add("wrong");
-    else b.classList.add("dim");
   });
   $("b-hint").hidden = true;
   const fb = $("q-fb");
@@ -983,8 +988,10 @@ async function answer(oi, btn){
     const panel = $("q-panel"); void panel.offsetWidth; panel.classList.add("flash-bad");
     fb.className = "fb bad";
     fb.innerHTML = `<h3>Errou! ${p.enemy} contra-atacou.</h3><p></p>`;
+    S.removed.push(oi);
   }
-  fb.querySelector("p").textContent = q.explain;
+  fb.querySelector("p").textContent = ok ? q.explain
+    : "A alternativa errada vai sair da lista. Respire e tente de novo: o monstro ainda está de pé.";
   fb.hidden = false;
   fb.scrollIntoView({block:"nearest", behavior: RM ? "auto" : "smooth"});
   sfx(ok ? "ok" : "bad");
@@ -1005,13 +1012,13 @@ async function answer(oi, btn){
   const nb = $("b-next");
   nb.textContent = S.hearts <= 0 ? "Ver resultado"
     : S.enemyHp <= 0 ? (S.phase === PHASES.length-1 ? "Ver o final" : "Seguir para a próxima região")
-    : "Próximo turno";
+    : "Tentar de novo";
   nb.hidden = false; nb.focus({preventScroll:true});
 }
 function next(){
   sfx("click");
   if(S.hearts <= 0) return end(false);
-  if(S.enemyHp > 0) return startTurn();
+  if(S.enemyHp > 0) return startTurn(true);
   S.cleared++;
   if(S.phase === PHASES.length-1) return end(true);
   S.phase++; sfx("phase");
@@ -1067,7 +1074,7 @@ $("b-tut-go").addEventListener("click", ()=>{
   if(S.tutReturn === "s-title"){ show("s-story"); return; }
   newRun(); enterPhase(false);
 });
-$("b-fight").addEventListener("click", ()=>{ sfx("click"); startTurn(); });
+$("b-fight").addEventListener("click", ()=>{ sfx("click"); startTurn(false); });
 $("b-hint").addEventListener("click", useHint);
 $("b-next").addEventListener("click", next);
 $("b-again").addEventListener("click", ()=>{ sfx("click"); newRun(); enterPhase(false); });
