@@ -1,5 +1,7 @@
 # Operação Portal
 
+**[Ver online →](https://operacao-portal.vercel.app)**
+
 Jogo educativo de batalha por turnos sobre **funções** (injetora, sobrejetora, bijetora, composta e inversa), feito para alunos do ensino médio.
 
 Projeto Aplicado de Matemática Discreta, UNIFOR, Tema 4: Funções.
